@@ -59,6 +59,7 @@ export type AppAction =
   | { type: 'ADD_TEMPLATE'; payload: Template }
   | { type: 'UPDATE_TEMPLATE'; payload: Template }
   | { type: 'DELETE_TEMPLATE'; payload: string }
+  | { type: 'MOVE_TEMPLATE'; payload: { fromIndex: number; toIndex: number } }
   | { type: 'SET_CURRENT_TEMPLATE'; payload: Template | undefined }
   | { type: 'ADD_LOG_ENTRY'; payload: LogEntry }
   | { type: 'UPDATE_LOG_ENTRY'; payload: LogEntry }

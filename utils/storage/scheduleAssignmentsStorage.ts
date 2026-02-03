@@ -22,7 +22,8 @@ export async function loadScheduleAssignments(): Promise<ScheduleAssignment[] | 
       const raw = await AS.getItem(KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw) as ScheduleAssignment[];
-      return Array.isArray(parsed) ? parsed : null;
+      const ok = Array.isArray(parsed);
+      return ok ? parsed : null;
     } catch (e) {
       console.warn('Failed to load schedule assignments from AsyncStorage:', e);
       return null;

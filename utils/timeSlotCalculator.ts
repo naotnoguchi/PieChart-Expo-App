@@ -21,23 +21,30 @@ export function calculateTimeSlotFromPosition(
   const deltaY = y - chartCenterY;
   let angle = Math.atan2(deltaY, deltaX) * 180 / Math.PI;
   
-  // 12時を上（-90度）に配置するための調整
+  // 12時を上（-90度）に配置するための調整（0-360の範囲へ）
   angle = (angle + 90 + 360) % 360;
   
-  // 角度を24時間に変換
-  const timeInMinutes = (angle / 360) * (24 * 60);
-  const startHour = Math.floor(timeInMinutes / 60);
-  const startMinute = Math.floor(timeInMinutes % 60);
+  // 角度を24時間（分）に変換し、5分刻みにスナップ
+  const totalMins = 24 * 60;
+  const rawMinutes = (angle / 360) * totalMins;
+  const snappedStart = Math.round(rawMinutes / 5) * 5;
+  const snappedStartNorm = ((snappedStart % totalMins) + totalMins) % totalMins;
   
-  // デフォルトで1時間のブロックを作成（後で調整可能）
-  const endTimeInMinutes = (timeInMinutes + 60) % (24 * 60);
+  // デフォルトで1時間のブロック（終了も5分刻みのまま）
+  const endTimeInMinutes = (snappedStartNorm + 60) % totalMins;
+  
+  const startHour = Math.floor(snappedStartNorm / 60);
+  const startMinute = Math.floor(snappedStartNorm % 60);
   const endHour = Math.floor(endTimeInMinutes / 60);
   const endMinuteValue = Math.floor(endTimeInMinutes % 60);
+  
+  // ハイライト用の角度もスナップ済みの開始時刻に合わせる
+  const snappedAngle = (snappedStartNorm / totalMins) * 360; // 0=12時
   
   return {
     startTime: `${startHour.toString().padStart(2, '0')}:${startMinute.toString().padStart(2, '0')}`,
     endTime: `${endHour.toString().padStart(2, '0')}:${endMinuteValue.toString().padStart(2, '0')}`,
-    angle
+    angle: snappedAngle
   };
 }
 

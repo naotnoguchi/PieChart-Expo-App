@@ -1,50 +1,144 @@
-# Welcome to your Expo app 👋
+## PieChartApp
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+**PieChartApp** は、1日の時間割をパイチャート（円グラフ）としてデザインし、日々のルーティンや勉強時間、ライフログを直感的に管理できるモバイルアプリです。  
+社会人・学生・フリーランスなど、さまざまなライフスタイルに合わせて「理想の1日」を設計し、カレンダーへの反映や振り返りに活用することを目指しています。
 
-## Get started
+ストア公開を前提としたプロダクトとして開発されています。
 
-1. Install dependencies
+---
 
-   ```bash
-   npm install
-   ```
+### コンセプト
 
-2. Start the app
+- **時間割をパイチャートで設計する**
+  - 1日の24時間（または任意のスパン）を円グラフとして分割し、「睡眠」「仕事」「勉強」「移動」「自由時間」などのブロックとして可視化します。
+  - テキストだけのタスク管理ではなく、「時間配分の全体像」をひと目で把握できることにフォーカスしています。
 
-   ```bash
-   npx expo start
-   ```
+---
 
-In the output, you'll find options to open the app in a
+### 想定ユースケース
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+- **社会人の日々のルーティン設計**
+  - リモートワーク / オフィスワークにおける、仕事・家事・育児・休憩のバランスを設計。
+  - 平日・休日で異なるテンプレートを作って切り替え。
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+- **受験生・学生の勉強時間管理**
+  - 科目ごとの勉強時間配分をパイチャートで設計し、1日の学習計画を可視化。
+  - 定期テストや受験前など、期間ごとの学習テンプレートを作成。
 
-## Get a fresh project
+- **ライフログ / 自己管理**
+  - 睡眠・運動・趣味・SNS などの時間をブロック化して振り返り。
+  - 「理想の1日」と「実態」のギャップを見える化するためのベースとして利用。
 
-When you're ready, run:
+---
 
-```bash
-npm run reset-project
-```
+### 主な機能
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+- **テンプレート作成**
+  - 1日の時間割を構成するブロック（例: 睡眠、仕事、勉強など）を組み合わせて、パイチャート形式のテンプレートとして保存。
+  - ドラッグ＆ドロップ操作でブロックの並び替えや時間配分の調整が可能な UI（`DragDropTemplateCreator` などのコンポーネントを利用）。
 
-## Learn more
+- **カレンダー連携**
+  - 作成したテンプレートを特定の日付に紐づけてカレンダー上に反映。
+  - カレンダー画面から、その日のパイチャートビューにアクセスできる構成を想定しています。
 
-To learn more about developing your project with Expo, look at the following resources:
+- **プリセットブロック / テンプレート管理**
+  - よく使うブロックやテンプレートをプリセットとして登録し、再利用しやすく管理。
+  - ブロックの種類や色分けなど、視覚的にわかりやすい UI を提供。
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+- **パイチャート表示**
+  - `react-native-svg` を用いて、時間配分を円グラフとして描画。
+  - ブロックごとのカラーリングやラベル表示で、構成比が直感的に把握できるようにしています。
 
-## Join the community
+- **データのローカル保存**
+  - `@react-native-async-storage/async-storage` を利用し、テンプレート・ブロック定義・スケジュール割当などを端末内に保存。
+  - `utils/storage/*` 配下のモジュール（例: `scheduleAssignmentsStorage`, `templatesStorage` など）で、用途ごとにデータを分離管理。
 
-Join our community of developers creating universal apps.
+- **スケジュールの共有（予定）**
+  - `components/share` / `components/simpleShare` などを利用し、作成したパイチャートやテンプレートを画像としてエクスポートしたり、他のアプリへ共有する機能を想定しています。
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- **設定画面**
+  - アプリ全体の振る舞い（例: 表示単位、デフォルトテンプレート、テーマ等）を調整するための `settings` 画面を提供予定です。
+
+---
+
+### 技術構成
+
+- **フレームワーク / ランタイム**
+  - Expo (`expo`, `expo-router`)
+  - React / React Native
+
+- **ナビゲーション**
+  - `@react-navigation/native`
+  - `@react-navigation/bottom-tabs`
+  - `expo-router` によるファイルベースルーティング
+
+- **UI / ビジュアル**
+  - `react-native-svg`: パイチャート描画
+  - `@expo/vector-icons`: アイコン
+  - `expo-image`, `expo-blur`, `expo-status-bar` など、Expo 提供の UI 関連パッケージ
+
+- **ストレージ / データ管理**
+  - `@react-native-async-storage/async-storage`: ローカル永続化
+  - `utils/storage/*`: ブロック定義・テンプレート・スケジュール割当・メタ情報などを担当する独自ラッパー群
+
+- **メディア・共有関連（予定含む）**
+  - `react-native-view-shot`: 画面キャプチャ取得
+  - `expo-sharing`, `expo-media-library`: 画像の保存・共有
+
+- **その他**
+  - `react-native-gesture-handler`, `react-native-reanimated`, `react-native-screens`, `react-native-safe-area-context` など、モダンな React Native アプリの標準的スタックを採用。
+  - TypeScript による型安全な開発（`typescript`）。
+  - ESLint（`eslint`, `eslint-config-expo`）によるコード品質管理。
+
+---
+
+### iOS ウィジェット（WidgetKit）
+
+本リポジトリには、iOS の WidgetKit を用いたミニマルなウィジェットのスキャフォールドが含まれます。
+
+- 現時点では、アプリ名・現在時刻・「現在のブロック」のプレースホルダーなどの**静的コンテンツ**を表示するシンプルな構成です。
+- 将来的には App Group を用いて、アプリ本体から書き出した JSON データをウィジェット側で読み込み、  
+  「今日の時間割」や「現在のブロック」などをダイナミックに表示することを目指しています。
+- WidgetKit 関連のソースは `plugins` 配下にあり、Expo の config plugin を通して iOS プロジェクトに組み込まれます。
+
+---
+
+### 開発 / 実行方法
+
+- **依存関係のインストール**
+
+  ```bash
+  npm install
+  ```
+
+- **開発サーバーの起動**
+
+  ```bash
+  npx expo start
+  ```
+
+  表示された QR コードやオプションから、以下のいずれかでアプリを起動できます。
+
+  - Expo Go（モバイル実機）
+  - iOS シミュレータ
+  - Android エミュレータ
+  - Web（ブラウザ）
+
+- **プラットフォーム別の実行**
+
+  ```bash
+  npm run ios
+  npm run android
+  npm run web
+  ```
+
+---
+
+### 今後の展望
+
+- App Group を用いた iOS ウィジェットとのデータ連携。
+- 「理想の1日」と実際の行動ログとの差分を可視化するアナリティクス機能。
+- ユーザーごとのテンプレート共有や、コミュニティでのテンプレート配布機能など。
+
+ストア公開に向けて、UI/UX の改善および安定性向上を継続的に行っていく予定です。
+

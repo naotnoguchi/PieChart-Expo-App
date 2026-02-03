@@ -276,7 +276,9 @@ export const calculateDuration = (startTime: string, endTime: string): number =>
 // 現在時刻を文字列で取得
 export const getCurrentTimeString = (): string => {
   const now = new Date();
-  return `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+  const hours = now.getHours().toString(); // no zero-pad for hour
+  const minutes = now.getMinutes().toString().padStart(2, '0'); // keep minute zero-padded
+  return `${hours}:${minutes}`;
 };
 
 // 日付をフォーマット

@@ -9,6 +9,16 @@ import {
 } from '../data/sampleData';
 import { loadTemplates, saveTemplates } from '../utils/storage/templatesStorage';
 import { loadScheduleAssignments, saveScheduleAssignments } from '../utils/storage/scheduleAssignmentsStorage';
+import { getOrCreateMeta } from '../utils/storage/metaStorage';
+import { applySeedIfNeeded } from '../utils/seeding';
+
+// Local date formatter (YYYY-MM-DD) to avoid UTC shifts
+const formatDateLocal = (date: Date): string => {
+  const y = date.getFullYear();
+  const m = (date.getMonth() + 1).toString().padStart(2, '0');
+  const d = date.getDate().toString().padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
 
 // 初期状態
 const initialState: AppState = {
@@ -54,6 +64,17 @@ const appReducer = (state: AppState, action: AppAction): AppState => {
           ? undefined 
           : state.currentTemplate,
       };
+
+    case 'MOVE_TEMPLATE': {
+      const { fromIndex, toIndex } = action.payload;
+      if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= state.templates.length || toIndex >= state.templates.length) {
+        return state;
+      }
+      const next = [...state.templates];
+      const [moved] = next.splice(fromIndex, 1);
+      next.splice(toIndex, 0, moved);
+      return { ...state, templates: next };
+    }
     
     case 'SET_CURRENT_TEMPLATE':
       return {
@@ -119,6 +140,9 @@ interface AppContextType {
   refreshCurrentTemplate: () => void;
   upsertScheduleAssignment: (date: string, templateId: string) => void;
   removeScheduleAssignment: (date: string) => void;
+  moveTemplate: (fromIndex: number, toIndex: number) => void;
+  moveTemplateUp: (templateId: string) => void;
+  moveTemplateDown: (templateId: string) => void;
 }
 
 // Context作成
@@ -132,21 +156,26 @@ interface AppProviderProps {
 // Provider コンポーネント
 export const AppProvider: React.FC<AppProviderProps> = ({ children }) => {
   const [state, dispatch] = useReducer(appReducer, initialState);
+  const hasLoadedRef = React.useRef(false);
 
-  // 初期データの読み込み
+  // 初期データの読み込み（Metaに基づく一度きりのシード + ロード）
   useEffect(() => {
     const loadInitialData = async () => {
       try {
-        // ストレージからテンプレートとスケジュール割当を読み込み（なければサンプルを初期値として使用）
         const savedTemplates = await loadTemplates();
-        const templates = savedTemplates && Array.isArray(savedTemplates) ? savedTemplates : sampleTemplates;
-
         const savedAssignments = await loadScheduleAssignments();
-        const scheduleAssignments = savedAssignments && Array.isArray(savedAssignments) ? savedAssignments : sampleScheduleAssignments;
+
+        // Meta に基づいて必要ならシードを適用
+        const meta = await getOrCreateMeta();
+        const { templates, assignments } = await applySeedIfNeeded(
+          meta,
+          Array.isArray(savedTemplates) ? savedTemplates : null,
+          Array.isArray(savedAssignments) ? savedAssignments : null,
+        );
 
         // 今日のテンプレートを assignments + templates から計算
-        const today = new Date().toISOString().split('T')[0];
-        const todayAssignment = scheduleAssignments.find(a => a.date === today);
+        const today = formatDateLocal(new Date());
+        const todayAssignment = assignments.find(a => a.date === today);
         const currentTemplate = todayAssignment ? templates.find(t => t.id === todayAssignment.templateId) : undefined;
 
         dispatch({
@@ -155,18 +184,11 @@ export const AppProvider: React.FC<AppProviderProps> = ({ children }) => {
             templates,
             currentTemplate,
             logEntries: sampleLogEntries,
-            scheduleAssignments,
+            scheduleAssignments: assignments,
             isLoading: false,
           },
         });
-
-        // 初回起動時にサンプルを保存して以後はストレージから読み込めるようにする
-        if (!savedTemplates) {
-          await saveTemplates(templates);
-        }
-        if (!savedAssignments) {
-          await saveScheduleAssignments(scheduleAssignments);
-        }
+        hasLoadedRef.current = true;
       } catch (error) {
         console.error('Failed to load initial data:', error);
         dispatch({ type: 'SET_LOADING', payload: false });
@@ -176,20 +198,22 @@ export const AppProvider: React.FC<AppProviderProps> = ({ children }) => {
     loadInitialData();
   }, []);
 
-  // テンプレート変更時にストレージへ保存
+  // テンプレート変更時にストレージへ保存（初期ロード完了後のみ）
   useEffect(() => {
+    if (state.isLoading || !hasLoadedRef.current) return;
     // fire-and-forget
     saveTemplates(state.templates).catch((e) => {
       console.warn('Failed to persist templates:', e);
     });
-  }, [state.templates]);
+  }, [state.templates, state.isLoading]);
 
-  // スケジュール割当の変更時にストレージへ保存
+  // スケジュール割当の変更時にストレージへ保存（初期ロード完了後のみ）
   useEffect(() => {
+    if (state.isLoading || !hasLoadedRef.current) return;
     saveScheduleAssignments(state.scheduleAssignments).catch((e) => {
       console.warn('Failed to persist schedule assignments:', e);
     });
-  }, [state.scheduleAssignments]);
+  }, [state.scheduleAssignments, state.isLoading]);
 
   // ヘルパー関数
   const addTemplate = (template: Template) => {
@@ -213,13 +237,18 @@ export const AppProvider: React.FC<AppProviderProps> = ({ children }) => {
   };
 
   const refreshCurrentTemplate = () => {
-    const today = new Date().toISOString().split('T')[0];
+    const today = formatDateLocal(new Date());
     const assignment = state.scheduleAssignments.find(a => a.date === today);
     const tpl = assignment ? state.templates.find(t => t.id === assignment.templateId) : undefined;
     setCurrentTemplate(tpl);
   };
 
   const upsertScheduleAssignment = (date: string, templateId: string) => {
+    const preLen = state.scheduleAssignments.length;
+    const existing = state.scheduleAssignments.find(a => a.date === date);
+    if (__DEV__) {
+      console.debug('[AppContext] upsertScheduleAssignment input:', { date, templateId, preLen, existed: !!existing, prevTemplateId: existing?.templateId });
+    }
     const assignment: ScheduleAssignment = {
       id: `assign-${date}-${Date.now()}`,
       templateId,
@@ -229,19 +258,45 @@ export const AppProvider: React.FC<AppProviderProps> = ({ children }) => {
     dispatch({ type: 'UPSERT_SCHEDULE_ASSIGNMENT', payload: assignment });
 
     // if applying for today, update currentTemplate
-    const today = new Date().toISOString().split('T')[0];
+    const today = formatDateLocal(new Date());
     if (date === today) {
       const tpl = state.templates.find(t => t.id === templateId);
+      if (__DEV__) {
+        console.debug('[AppContext] upsertScheduleAssignment affects today. setCurrentTemplate ->', tpl ? { id: tpl.id, name: tpl.name } : null);
+      }
       if (tpl) setCurrentTemplate(tpl);
     }
   };
 
   const removeScheduleAssignment = (date: string) => {
+    const preLen = state.scheduleAssignments.length;
+    const existing = state.scheduleAssignments.find(a => a.date === date);
+    if (__DEV__) {
+      console.debug('[AppContext] removeScheduleAssignment input:', { date, preLen, existed: !!existing });
+    }
     dispatch({ type: 'REMOVE_SCHEDULE_ASSIGNMENT', payload: { date } });
-    const today = new Date().toISOString().split('T')[0];
+    const today = formatDateLocal(new Date());
     if (date === today) {
+      if (__DEV__) {
+        console.debug('[AppContext] removeScheduleAssignment affects today. setCurrentTemplate -> undefined');
+      }
       setCurrentTemplate(undefined);
     }
+  };
+
+  // Template reorder helpers
+  const moveTemplate = (fromIndex: number, toIndex: number) => {
+    dispatch({ type: 'MOVE_TEMPLATE', payload: { fromIndex, toIndex } });
+  };
+
+  const moveTemplateUp = (templateId: string) => {
+    const idx = state.templates.findIndex(t => t.id === templateId);
+    if (idx > 0) moveTemplate(idx, idx - 1);
+  };
+
+  const moveTemplateDown = (templateId: string) => {
+    const idx = state.templates.findIndex(t => t.id === templateId);
+    if (idx >= 0 && idx < state.templates.length - 1) moveTemplate(idx, idx + 1);
   };
 
   const contextValue: AppContextType = {
@@ -255,6 +310,9 @@ export const AppProvider: React.FC<AppProviderProps> = ({ children }) => {
     refreshCurrentTemplate,
     upsertScheduleAssignment,
     removeScheduleAssignment,
+    moveTemplate,
+    moveTemplateUp,
+    moveTemplateDown,
   };
 
   return (

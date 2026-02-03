@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, StyleSheet, PanResponder, Dimensions } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { View, StyleSheet, PanResponder } from 'react-native';
 import { PieChart } from './PieChart';
 import { HighlightedTimeSlot } from './HighlightedTimeSlot';
 import { Block, BlockType, Template } from '../types';
@@ -19,12 +19,16 @@ export function DroppablePieChart({
   templateName = 'プレビュー'
 }: DroppablePieChartProps) {
   const [highlightedTimeSlot, setHighlightedTimeSlot] = useState<TimeSlot | null>(null);
+  // 内側ラッパの測定（ドラッグ座標をローカル化）
+  const wrapperRef = useRef<View>(null);
+  const [wrapperOrigin, setWrapperOrigin] = useState({ x: 0, y: 0 });
+  const [wrapperMeasured, setWrapperMeasured] = useState(false);
   
   // 円グラフのサイズ設定（PieChartコンポーネントと同じ値を使用）
   const chartSize = 280;
   const strokeWidth = 60;
   const innerRadiusOffset = 15;
-  const labelOffset = 10;
+  const labelOffset = 12;
   const textWidth = 15;
   const labelPadding = strokeWidth / 2 + labelOffset + textWidth;
   const radius = chartSize / 2 - 20;
@@ -36,23 +40,41 @@ export function DroppablePieChart({
   const innerRadius = radius - strokeWidth / 2 - innerRadiusOffset;
   const outerRadius = radius + strokeWidth / 2;
 
+  const onWrapperLayout = () => {
+    // measure provides pageX/pageY in the same coordinate space as event.nativeEvent.pageX/pageY
+    wrapperRef.current?.measure((_x, _y, _w, _h, pageX, pageY) => {
+      setWrapperOrigin({ x: pageX, y: pageY });
+      setWrapperMeasured(true);
+    });
+  };
+
   const panResponder = PanResponder.create({
     onStartShouldSetPanResponder: () => !!draggedBlockType,
     onMoveShouldSetPanResponder: () => !!draggedBlockType,
     
+    onPanResponderGrant: () => {
+      // Re-measure wrapper to avoid stale origin after layout changes
+      wrapperRef.current?.measure((_x, _y, _w, _h, pageX, pageY) => {
+        setWrapperOrigin({ x: pageX, y: pageY });
+        setWrapperMeasured(true);
+      });
+    },
     onPanResponderMove: (event) => {
-      if (!draggedBlockType) return;
+      if (!draggedBlockType || !wrapperMeasured) return;
       
-      const { locationX, locationY } = event.nativeEvent;
+      const pageX = event.nativeEvent.pageX;
+      const pageY = event.nativeEvent.pageY;
+      const localX = pageX - wrapperOrigin.x;
+      const localY = pageY - wrapperOrigin.y;
       
       // タッチ位置が円グラフの範囲内かチェック
       const distanceFromCenter = Math.sqrt(
-        Math.pow(locationX - centerX, 2) + Math.pow(locationY - centerY, 2)
+        Math.pow(localX - centerX, 2) + Math.pow(localY - centerY, 2)
       );
       
       // 円グラフの範囲内でのみハイライト表示
       if (distanceFromCenter >= innerRadius && distanceFromCenter <= outerRadius) {
-        const timeSlot = calculateTimeSlotFromPosition(locationX, locationY, centerX, centerY);
+        const timeSlot = calculateTimeSlotFromPosition(localX, localY, centerX, centerY);
         setHighlightedTimeSlot(timeSlot);
       } else {
         setHighlightedTimeSlot(null);
@@ -60,16 +82,19 @@ export function DroppablePieChart({
     },
     
     onPanResponderRelease: (event) => {
-      if (!draggedBlockType || !highlightedTimeSlot) {
+      if (!draggedBlockType || !highlightedTimeSlot || !wrapperMeasured) {
         setHighlightedTimeSlot(null);
         return;
       }
       
-      const { locationX, locationY } = event.nativeEvent;
+      const pageX = event.nativeEvent.pageX;
+      const pageY = event.nativeEvent.pageY;
+      const localX = pageX - wrapperOrigin.x;
+      const localY = pageY - wrapperOrigin.y;
       
       // 最終的なドロップ位置が円グラフ内かチェック
       const distanceFromCenter = Math.sqrt(
-        Math.pow(locationX - centerX, 2) + Math.pow(locationY - centerY, 2)
+        Math.pow(localX - centerX, 2) + Math.pow(localY - centerY, 2)
       );
       
       if (distanceFromCenter >= innerRadius && distanceFromCenter <= outerRadius) {
@@ -94,25 +119,29 @@ export function DroppablePieChart({
   };
 
   return (
-    <View style={styles.chartContainer} {...panResponder.panHandlers}>
-      <PieChart 
-        template={previewTemplate}
-        size={chartSize}
-        showCurrentTime={false}
-      />
-      
-      {/* ドラッグ中のハイライト表示 */}
-      {highlightedTimeSlot && draggedBlockType && (
-        <HighlightedTimeSlot 
-          timeSlot={highlightedTimeSlot}
-          blockType={draggedBlockType}
-          centerX={centerX}
-          centerY={centerY}
-          innerRadius={innerRadius}
-          outerRadius={outerRadius}
-          svgSize={svgSize}
+    <View style={styles.chartContainer}>
+      <View ref={wrapperRef} onLayout={onWrapperLayout} style={{ width: svgSize, height: svgSize }} {...panResponder.panHandlers}>
+        <PieChart 
+          template={previewTemplate}
+          size={chartSize}
+          showCurrentTime={false}
+          showTimeLabels={true}
+          showHourTicks={true}
         />
-      )}
+        
+        {/* ドラッグ中のハイライト表示 */}
+        {highlightedTimeSlot && draggedBlockType && (
+          <HighlightedTimeSlot 
+            timeSlot={highlightedTimeSlot}
+            blockType={draggedBlockType}
+            centerX={centerX}
+            centerY={centerY}
+            innerRadius={innerRadius}
+            outerRadius={outerRadius}
+            svgSize={svgSize}
+          />
+        )}
+      </View>
     </View>
   );
 }
